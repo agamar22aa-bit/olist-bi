@@ -1,0 +1,438 @@
+/// All report measures, grouped by business problem
+table _Measures
+	lineageTag: a2472bbb-f6aa-4b89-8563-e7a6b6a9f7be
+
+	/// Sum of item price, excluding canceled/unavailable orders
+	measure 'Product Sales Value' = CALCULATE ( SUM ( Fact_Sales[Price] ), NOT Dim_OrderStatus[StatusCode] IN { "canceled", "unavailable" } )
+		formatString: "R$" #,0
+		displayFolder: 01 Sales
+
+	/// Sum of freight, excluding canceled/unavailable orders
+	measure 'Total Freight' = CALCULATE ( SUM ( Fact_Sales[FreightValue] ), NOT Dim_OrderStatus[StatusCode] IN { "canceled", "unavailable" } )
+		formatString: "R$" #,0
+		displayFolder: 01 Sales
+
+	/// Product sales + freight
+	measure GMV = [Product Sales Value] + [Total Freight]
+		formatString: "R$" #,0
+		displayFolder: 01 Sales
+
+	/// Distinct orders (order grain, Fact_Delivery), excluding canceled/unavailable
+	measure Orders = CALCULATE ( DISTINCTCOUNT ( Fact_Delivery[OrderID] ), NOT Dim_OrderStatus[StatusCode] IN { "canceled", "unavailable" } )
+		formatString: #,0
+		displayFolder: 01 Sales
+
+	/// All orders incl. canceled/unavailable
+	measure 'All Orders' = COUNTROWS ( Fact_Delivery )
+		formatString: #,0
+		displayFolder: 01 Sales
+
+	/// Distinct orders counted from Fact_Sales - use with product/seller filters
+	measure 'Orders (Item Level)' = CALCULATE ( DISTINCTCOUNT ( Fact_Sales[OrderID] ), NOT Dim_OrderStatus[StatusCode] IN { "canceled", "unavailable" } )
+		formatString: #,0
+		displayFolder: 01 Sales
+
+	measure 'Items Sold' = CALCULATE ( COUNTROWS ( Fact_Sales ), NOT Dim_OrderStatus[StatusCode] IN { "canceled", "unavailable" } )
+		formatString: #,0
+		displayFolder: 01 Sales
+
+	/// Average order value (products only)
+	measure AOV = DIVIDE ( [Product Sales Value], [Orders (Item Level)] )
+		formatString: "R$" #,0.00
+		displayFolder: 01 Sales
+
+	measure 'AOV incl. Freight' = DIVIDE ( [GMV], [Orders (Item Level)] )
+		formatString: "R$" #,0.00
+		displayFolder: 01 Sales
+
+	measure 'Sales PM' = CALCULATE ( [Product Sales Value], DATEADD ( Dim_Date[FullDate], -1, MONTH ) )
+		formatString: "R$" #,0
+		displayFolder: 01 Sales
+
+	measure 'Sales MoM %' = DIVIDE ( [Product Sales Value] - [Sales PM], [Sales PM] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 01 Sales
+
+	measure 'Sales PY' = CALCULATE ( [Product Sales Value], SAMEPERIODLASTYEAR ( Dim_Date[FullDate] ) )
+		formatString: "R$" #,0
+		displayFolder: 01 Sales
+
+	measure 'Sales YoY %' = DIVIDE ( [Product Sales Value] - [Sales PY], [Sales PY] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 01 Sales
+
+	measure 'Orders PY' = CALCULATE ( [Orders], SAMEPERIODLASTYEAR ( Dim_Date[FullDate] ) )
+		formatString: #,0
+		displayFolder: 01 Sales
+
+	measure 'Orders YoY %' = DIVIDE ( [Orders] - [Orders PY], [Orders PY] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 01 Sales
+
+	/// Orders with an actual delivery date
+	measure 'Delivered Orders' = CALCULATE ( COUNTROWS ( Fact_Delivery ), NOT ISBLANK ( Fact_Delivery[DeliveryDays] ) )
+		formatString: #,0
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Late Orders' = CALCULATE ( COUNTROWS ( Fact_Delivery ), Fact_Delivery[IsLate] = TRUE () )
+		formatString: #,0
+		displayFolder: 02 Delivery & Delays
+
+	measure 'On-Time Orders' = [Delivered Orders] - [Late Orders]
+		formatString: #,0
+		displayFolder: 02 Delivery & Delays
+
+	/// Late orders / delivered orders
+	measure 'Late Delivery %' = DIVIDE ( [Late Orders], [Delivered Orders] )
+		formatString: 0.0%
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Avg Delivery Days' = AVERAGE ( Fact_Delivery[DeliveryDays] )
+		formatString: 0.0
+		displayFolder: 02 Delivery & Delays
+
+	/// Purchase to carrier (seller handling)
+	measure 'Avg Handling Days' = AVERAGE ( Fact_Delivery[HandlingDays] )
+		formatString: 0.0
+		displayFolder: 02 Delivery & Delays
+
+	/// Carrier to customer
+	measure 'Avg Shipping Days' = AVERAGE ( Fact_Delivery[ShippingDays] )
+		formatString: 0.0
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Avg Promised Days' = AVERAGE ( Fact_Delivery[EstimatedDays] )
+		formatString: 0.0
+		displayFolder: 02 Delivery & Delays
+
+	/// Average days late, late orders only
+	measure 'Avg Delay Days (Late)' = CALCULATE ( AVERAGE ( Fact_Delivery[DelayDays] ), Fact_Delivery[IsLate] = TRUE () )
+		formatString: 0.0
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Delivered Orders (by Delivery Date)' = CALCULATE ( [Delivered Orders], USERELATIONSHIP ( Fact_Delivery[DeliveredDateKey], Dim_Date[DateKey] ) )
+		formatString: #,0
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Late Delivery % (by Delivery Date)' = CALCULATE ( [Late Delivery %], USERELATIONSHIP ( Fact_Delivery[DeliveredDateKey], Dim_Date[DateKey] ) )
+		formatString: 0.0%
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Cancel %' = DIVIDE ( CALCULATE ( COUNTROWS ( Fact_Delivery ), Dim_OrderStatus[StatusCode] = "canceled" ), CALCULATE ( COUNTROWS ( Fact_Delivery ), REMOVEFILTERS ( Dim_OrderStatus ) ) )
+		formatString: 0.00%
+		displayFolder: 02 Delivery & Delays
+
+	measure 'Unavailable %' = DIVIDE ( CALCULATE ( COUNTROWS ( Fact_Delivery ), Dim_OrderStatus[StatusCode] = "unavailable" ), CALCULATE ( COUNTROWS ( Fact_Delivery ), REMOVEFILTERS ( Dim_OrderStatus ) ) )
+		formatString: 0.00%
+		displayFolder: 02 Delivery & Delays
+
+	measure Reviews = COUNTROWS ( Fact_Reviews )
+		formatString: #,0
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Avg Review Score' = AVERAGE ( Fact_Reviews[ReviewScore] )
+		formatString: 0.00
+		displayFolder: 03 Customer Satisfaction
+
+	/// Share of reviews with score 1-2
+	measure 'Negative Review %' = DIVIDE ( CALCULATE ( COUNTROWS ( Fact_Reviews ), Fact_Reviews[IsNegative] = TRUE () ), [Reviews] )
+		formatString: 0.0%
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Avg Score - On Time' = CALCULATE ( [Avg Review Score], Fact_Reviews[IsLate] = FALSE (), NOT ISBLANK ( Fact_Reviews[IsLate] ) )
+		formatString: 0.00
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Avg Score - Late' = CALCULATE ( [Avg Review Score], Fact_Reviews[IsLate] = TRUE () )
+		formatString: 0.00
+		displayFolder: 03 Customer Satisfaction
+
+	/// Avg score on-time minus avg score late
+	measure 'Satisfaction Gap' = [Avg Score - On Time] - [Avg Score - Late]
+		formatString: 0.00
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Negative Review % - Late' = CALCULATE ( [Negative Review %], Fact_Reviews[IsLate] = TRUE () )
+		formatString: 0.0%
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Negative Review % - On Time' = CALCULATE ( [Negative Review %], Fact_Reviews[IsLate] = FALSE (), NOT ISBLANK ( Fact_Reviews[IsLate] ) )
+		formatString: 0.0%
+		displayFolder: 03 Customer Satisfaction
+
+	measure 'Avg Response Hours' = AVERAGE ( Fact_Reviews[ResponseHours] )
+		formatString: 0.0
+		displayFolder: 03 Customer Satisfaction
+
+	/// Distinct real customers (customer_unique_id) who placed orders
+	measure Customers = CALCULATE ( DISTINCTCOUNT ( Dim_Customer[CustomerUniqueID] ), Fact_Delivery )
+		formatString: #,0
+		displayFolder: 04 Customers & Payments
+
+	measure 'Repeat Customers' = CALCULATE ( [Customers], Dim_Customer[IsRepeatCustomer] = TRUE () )
+		formatString: #,0
+		displayFolder: 04 Customers & Payments
+
+	measure 'Repeat Customer %' = DIVIDE ( [Repeat Customers], [Customers] )
+		formatString: 0.0%
+		displayFolder: 04 Customers & Payments
+
+	measure 'Orders per Customer' = DIVIDE ( [Orders], [Customers] )
+		formatString: 0.00
+		displayFolder: 04 Customers & Payments
+
+	measure 'Payment Value' = SUM ( Fact_Payments[PaymentValue] )
+		formatString: "R$" #,0
+		displayFolder: 04 Customers & Payments
+
+	measure 'Payment Transactions' = COUNTROWS ( Fact_Payments )
+		formatString: #,0
+		displayFolder: 04 Customers & Payments
+
+	measure 'Payment Share %' = DIVIDE ( [Payment Value], CALCULATE ( [Payment Value], REMOVEFILTERS ( Dim_PaymentType ) ) )
+		formatString: 0.0%
+		displayFolder: 04 Customers & Payments
+
+	measure 'Avg Installments (Credit Card)' = CALCULATE ( AVERAGE ( Fact_Payments[Installments] ), Dim_PaymentType[PaymentType] = "credit_card" )
+		formatString: 0.0
+		displayFolder: 04 Customers & Payments
+
+	/// IBGE population for the latest year in the date context
+	measure Population = VAR y = MIN ( MAX ( Dim_Date[Year] ), 2018 ) RETURN CALCULATE ( SUM ( Fact_StateDemographics[Population] ), REMOVEFILTERS ( Dim_Year ), Dim_Year[Year] = y )
+		formatString: #,0
+		displayFolder: 05 Geography & Potential
+
+	measure 'Income per Capita' = VAR y = MIN ( MAX ( Dim_Date[Year] ), 2018 ) RETURN CALCULATE ( AVERAGE ( Fact_StateDemographics[IncomePerCapita] ), REMOVEFILTERS ( Dim_Year ), Dim_Year[Year] = y )
+		formatString: "R$" #,0
+		displayFolder: 05 Geography & Potential
+
+	measure 'Sales per 1,000 Residents' = DIVIDE ( [Product Sales Value], [Population] / 1000 )
+		formatString: "R$" #,0.0
+		displayFolder: 05 Geography & Potential
+
+	measure 'Orders per 100k Residents' = DIVIDE ( [Orders], [Population] / 100000 )
+		formatString: #,0.0
+		displayFolder: 05 Geography & Potential
+
+	/// Orders per resident in the area vs. national average (1.00 = national average)
+	measure 'Penetration Index' = VAR localRate = DIVIDE ( [Orders], [Population] ) VAR natRate = DIVIDE ( CALCULATE ( [Orders], REMOVEFILTERS ( Dim_State ), REMOVEFILTERS ( Dim_Geography ), REMOVEFILTERS ( Dim_Customer ) ), CALCULATE ( [Population], REMOVEFILTERS ( Dim_State ) ) ) RETURN DIVIDE ( localRate, natRate )
+		formatString: 0.00
+		displayFolder: 05 Geography & Potential
+
+	measure 'Seller Sales' = SUM ( Fact_SellerMonthly[SalesValue] )
+		formatString: "R$" #,0
+		displayFolder: 06 Seller Performance
+
+	measure 'Seller Orders' = SUM ( Fact_SellerMonthly[OrdersCount] )
+		formatString: #,0
+		displayFolder: 06 Seller Performance
+
+	measure 'Active Sellers' = CALCULATE ( DISTINCTCOUNT ( Fact_SellerMonthly[SellerKey] ), Fact_SellerMonthly[OrdersCount] > 0 )
+		formatString: #,0
+		displayFolder: 06 Seller Performance
+
+	measure 'Sales per Seller' = DIVIDE ( [Seller Sales], [Active Sellers] )
+		formatString: "R$" #,0
+		displayFolder: 06 Seller Performance
+
+	measure 'Seller Late %' = DIVIDE ( SUM ( Fact_SellerMonthly[LateOrdersCount] ), SUM ( Fact_SellerMonthly[DeliveredOrdersCount] ) )
+		formatString: 0.0%
+		displayFolder: 06 Seller Performance
+
+	/// Sum of scores / number of reviews (correct weighted average)
+	measure 'Seller Avg Score' = DIVIDE ( SUM ( Fact_SellerMonthly[ReviewScoreSum] ), SUM ( Fact_SellerMonthly[ReviewsCount] ) )
+		formatString: 0.00
+		displayFolder: 06 Seller Performance
+
+	measure 'Seller Negative Review %' = DIVIDE ( SUM ( Fact_SellerMonthly[NegativeReviewsCount] ), SUM ( Fact_SellerMonthly[ReviewsCount] ) )
+		formatString: 0.0%
+		displayFolder: 06 Seller Performance
+
+	measure 'Seller Avg Handling Days' = DIVIDE ( SUM ( Fact_SellerMonthly[HandlingDaysSum] ), SUM ( Fact_SellerMonthly[HandlingOrdersCount] ) )
+		formatString: 0.0
+		displayFolder: 06 Seller Performance
+
+	measure 'Seller Cancel %' = DIVIDE ( SUM ( Fact_SellerMonthly[CanceledOrdersCount] ), SUM ( Fact_SellerMonthly[OrdersCount] ) )
+		formatString: 0.0%
+		displayFolder: 06 Seller Performance
+
+	measure 'Avg Daily Orders' = AVERAGEX ( VALUES ( Dim_Date[FullDate] ), [Orders] )
+		formatString: #,0.0
+		displayFolder: 07 Seasonality & Events
+
+	measure 'Black Friday Week Orders' = CALCULATE ( [Orders], Dim_Date[IsBlackFridayWeek] = TRUE () )
+		formatString: #,0
+		displayFolder: 07 Seasonality & Events
+
+	/// Avg daily orders in Black Friday week vs. avg daily orders in the 28 days before it (years with data)
+	measure 'Black Friday Uplift %' = VAR t = ADDCOLUMNS ( VALUES ( Dim_Date[Year] ), "@bf", VAR bfDays = CALCULATETABLE ( VALUES ( Dim_Date[FullDate] ), Dim_Date[IsBlackFridayWeek] = TRUE () ) RETURN AVERAGEX ( bfDays, [Orders] ), "@base", VAR s = CALCULATE ( MIN ( Dim_Date[FullDate] ), Dim_Date[IsBlackFridayWeek] = TRUE () ) RETURN CALCULATE ( AVERAGEX ( VALUES ( Dim_Date[FullDate] ), [Orders] ), DATESBETWEEN ( Dim_Date[FullDate], s - 28, s - 1 ) ) ) VAR v = FILTER ( t, [@bf] > 0 && [@base] > 0 ) VAR r = DIVIDE ( SUMX ( v, [@bf] ), SUMX ( v, [@base] ) ) RETURN IF ( NOT ISBLANK ( r ), r - 1 )
+		formatString: +0%;-0%;0%
+		displayFolder: 07 Seasonality & Events
+
+	/// Avg daily orders on holidays vs. other days
+	measure 'Holiday Uplift %' = VAR h = CALCULATE ( [Avg Daily Orders], Dim_Date[IsHoliday] = TRUE () ) VAR n = CALCULATE ( [Avg Daily Orders], Dim_Date[IsHoliday] = FALSE () ) RETURN DIVIDE ( h, n ) - 1
+		formatString: +0%;-0%;0%
+		displayFolder: 07 Seasonality & Events
+
+	measure 'Weekend Order Share %' = DIVIDE ( CALCULATE ( [Orders], Dim_Date[IsWeekend] = TRUE () ), [Orders] )
+		formatString: 0.0%
+		displayFolder: 07 Seasonality & Events
+
+	/// Freight value as % of product price
+	measure 'Freight % of Sales' = DIVIDE ( [Total Freight], [Product Sales Value] )
+		formatString: 0.0%
+		displayFolder: 01 Sales
+
+	measure 'Avg Freight per Item' = DIVIDE ( [Total Freight], [Items Sold] )
+		formatString: "R$" #,0.00
+		displayFolder: 01 Sales
+
+	/// Distinct customers via Fact_Sales - responds to product/seller filters
+	measure 'Customers (Item Level)' = CALCULATE ( DISTINCTCOUNT ( Dim_Customer[CustomerUniqueID] ), Fact_Sales )
+		formatString: #,0
+		displayFolder: 04 Customers & Payments
+
+	measure 'Repeat Customer % (Item Level)' = DIVIDE ( CALCULATE ( [Customers (Item Level)], Dim_Customer[IsRepeatCustomer] = TRUE () ), [Customers (Item Level)] )
+		formatString: 0.0%
+		displayFolder: 04 Customers & Payments
+
+	/// Responds to payment type filter
+	measure 'Repeat Customer % (Payments)' = VAR c = CALCULATE ( DISTINCTCOUNT ( Dim_Customer[CustomerUniqueID] ), Fact_Payments ) RETURN DIVIDE ( CALCULATE ( DISTINCTCOUNT ( Dim_Customer[CustomerUniqueID] ), Fact_Payments, Dim_Customer[IsRepeatCustomer] = TRUE () ), c )
+		formatString: 0.0%
+		displayFolder: 04 Customers & Payments
+
+	/// National late % - ignores geography/customer filters (reference line)
+	measure 'Late Delivery % (National)' = CALCULATE ( [Late Delivery %], REMOVEFILTERS ( Dim_State ), REMOVEFILTERS ( Dim_Geography ), REMOVEFILTERS ( Dim_Customer ) )
+		formatString: 0.0%
+		displayFolder: 08 Benchmarks
+
+	measure 'Freight % (National)' = CALCULATE ( [Freight % of Sales], REMOVEFILTERS ( Dim_State ), REMOVEFILTERS ( Dim_Geography ), REMOVEFILTERS ( Dim_Customer ), REMOVEFILTERS ( Dim_Product ), REMOVEFILTERS ( Fact_Sales[PriceBand] ) )
+		formatString: 0.0%
+		displayFolder: 08 Benchmarks
+
+	measure 'Repeat Customer % (National)' = CALCULATE ( [Repeat Customer %], REMOVEFILTERS ( Dim_State ), REMOVEFILTERS ( Dim_Geography ), REMOVEFILTERS ( Dim_Customer ) )
+		formatString: 0.0%
+		displayFolder: 08 Benchmarks
+
+	measure 'Seller Late % (All Sellers)' = CALCULATE ( [Seller Late %], REMOVEFILTERS ( Dim_Seller ) )
+		formatString: 0.0%
+		displayFolder: 08 Benchmarks
+
+	measure 'Penetration Index (Baseline)' = 1
+		formatString: 0.00
+		displayFolder: 08 Benchmarks
+
+	/// Median customer longitude in the state (scatter-map position)
+	measure 'Map Longitude' = COALESCE ( MEDIANX ( FILTER ( Dim_Geography, Dim_Geography[Longitude] > -75 && Dim_Geography[Longitude] < -32 && Dim_Geography[Latitude] > -35 && Dim_Geography[Latitude] < 6 ), Dim_Geography[Longitude] ), SWITCH ( SELECTEDVALUE ( Dim_State[StateCode] ), "RR", -60.67 ) )
+		formatString: 0.00
+		displayFolder: 09 Map
+
+	/// Median customer latitude in the state (scatter-map position)
+	measure 'Map Latitude' = COALESCE ( MEDIANX ( FILTER ( Dim_Geography, Dim_Geography[Longitude] > -75 && Dim_Geography[Longitude] < -32 && Dim_Geography[Latitude] > -35 && Dim_Geography[Latitude] < 6 ), Dim_Geography[Latitude] ), SWITCH ( SELECTEDVALUE ( Dim_State[StateCode] ), "RR", 2.82 ) )
+		formatString: 0.00
+		displayFolder: 09 Map
+
+	/// First day of the latest month with orders in the current filter context.
+	measure 'KPI Last Month Start' =
+			VAR maxD = MAXX ( FILTER ( VALUES ( Dim_Date[FullDate] ), [Orders] > 0 ), Dim_Date[FullDate] )
+			RETURN IF ( ISBLANK ( maxD ), BLANK (), DATE ( YEAR ( maxD ), MONTH ( maxD ), 1 ) )
+		formatString: dd/mm/yyyy
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	/// Sales of the latest month in context vs the month before.
+	measure 'Sales Δ Last Month %' =
+			VAR s = [KPI Last Month Start]
+			VAR cur = CALCULATE ( [Product Sales Value], DATESBETWEEN ( Dim_Date[FullDate], s, EOMONTH ( s, 0 ) ) )
+			VAR prev = CALCULATE ( [Product Sales Value], DATESBETWEEN ( Dim_Date[FullDate], EDATE ( s, -1 ), s - 1 ) )
+			RETURN DIVIDE ( cur - prev, prev )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 10 KPI Deltas
+
+	measure 'Orders Δ Last Month %' =
+			VAR s = [KPI Last Month Start]
+			VAR cur = CALCULATE ( [Orders], DATESBETWEEN ( Dim_Date[FullDate], s, EOMONTH ( s, 0 ) ) )
+			VAR prev = CALCULATE ( [Orders], DATESBETWEEN ( Dim_Date[FullDate], EDATE ( s, -1 ), s - 1 ) )
+			RETURN DIVIDE ( cur - prev, prev )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 10 KPI Deltas
+
+	measure 'AOV Δ Last Month %' =
+			VAR s = [KPI Last Month Start]
+			VAR cur = CALCULATE ( [AOV], DATESBETWEEN ( Dim_Date[FullDate], s, EOMONTH ( s, 0 ) ) )
+			VAR prev = CALCULATE ( [AOV], DATESBETWEEN ( Dim_Date[FullDate], EDATE ( s, -1 ), s - 1 ) )
+			RETURN DIVIDE ( cur - prev, prev )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 10 KPI Deltas
+
+	/// Change in late-delivery rate, in percentage points, latest month vs previous month.
+	measure 'Late % Δ Last Month (pp)' =
+			VAR s = [KPI Last Month Start]
+			VAR cur = CALCULATE ( [Late Delivery %], DATESBETWEEN ( Dim_Date[FullDate], s, EOMONTH ( s, 0 ) ) )
+			VAR prev = CALCULATE ( [Late Delivery %], DATESBETWEEN ( Dim_Date[FullDate], EDATE ( s, -1 ), s - 1 ) )
+			RETURN IF ( ISBLANK ( cur ) || ISBLANK ( prev ), BLANK (), cur - prev )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 10 KPI Deltas
+
+	measure 'Score Δ Last Month' =
+			VAR s = [KPI Last Month Start]
+			VAR cur = CALCULATE ( [Avg Review Score], DATESBETWEEN ( Dim_Date[FullDate], s, EOMONTH ( s, 0 ) ) )
+			VAR prev = CALCULATE ( [Avg Review Score], DATESBETWEEN ( Dim_Date[FullDate], EDATE ( s, -1 ), s - 1 ) )
+			RETURN IF ( ISBLANK ( cur ) || ISBLANK ( prev ), BLANK (), cur - prev )
+		formatString: +0.00;-0.00;0.00
+		displayFolder: 10 KPI Deltas
+
+	measure 'Sales Δ Text' =
+			VAR d = [Sales Δ Last Month %]
+			RETURN IF ( ISBLANK ( d ), BLANK (), "מול חודש קודם  " & IF ( d >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( d ), "0.0%" ) )
+		displayFolder: 10 KPI Deltas
+
+	measure 'Orders Δ Text' =
+			VAR d = [Orders Δ Last Month %]
+			RETURN IF ( ISBLANK ( d ), BLANK (), "מול חודש קודם  " & IF ( d >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( d ), "0.0%" ) )
+		displayFolder: 10 KPI Deltas
+
+	measure 'AOV Δ Text' =
+			VAR d = [AOV Δ Last Month %]
+			RETURN IF ( ISBLANK ( d ), BLANK (), "מול חודש קודם  " & IF ( d >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( d ), "0.0%" ) )
+		displayFolder: 10 KPI Deltas
+
+	measure 'Late % Δ Text' =
+			VAR d = [Late % Δ Last Month (pp)]
+			RETURN IF ( ISBLANK ( d ), BLANK (), "מול חודש קודם  " & IF ( d >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( d ) * 100, "0.0" ) & " נק׳ אחוז" )
+		displayFolder: 10 KPI Deltas
+
+	measure 'Score Δ Text' =
+			VAR d = [Score Δ Last Month]
+			RETURN IF ( ISBLANK ( d ), BLANK (), "מול חודש קודם  " & IF ( d >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( d ), "0.00" ) )
+		displayFolder: 10 KPI Deltas
+
+	measure 'Sales Δ Color' = IF ( [Sales Δ Last Month %] >= 0, "#2E9E5B", "#D64545" )
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	measure 'Orders Δ Color' = IF ( [Orders Δ Last Month %] >= 0, "#2E9E5B", "#D64545" )
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	measure 'AOV Δ Color' = IF ( [AOV Δ Last Month %] >= 0, "#2E9E5B", "#D64545" )
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	measure 'Late % Δ Color' = IF ( [Late % Δ Last Month (pp)] <= 0, "#2E9E5B", "#D64545" )
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	measure 'Score Δ Color' = IF ( [Score Δ Last Month] >= 0, "#2E9E5B", "#D64545" )
+		isHidden
+		displayFolder: 10 KPI Deltas
+
+	column x
+		isHidden
+		isNameInferred
+		sourceColumn: [x]
+
+	partition _Measures = calculated
+		mode: import
+		source = ROW("x", BLANK())
+
